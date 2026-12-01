@@ -1,13 +1,3 @@
-"""
-Helyi hangeffektek: saját generálású WAV-fájlok + korlátozott, kikapcsolható lejátszó.
-
-  * A hangok szintetizálva készülnek (standard `wave` modul, nincs külső függőség / hálózat), az
-    `assets/sounds/` mappába, és csak akkor jönnek létre, ha még nem léteznek.
-  * `SoundManager.play(name)`: BE/KI kapcsolóhoz kötött, eseményenkénti várakozási idővel (cooldown)
-    és közös polifónia-korláttal, így gyakori eseményekből sem lesz hangáradat.
-  * Hiányzó / sérült fájl vagy hiányzó hangrendszer esetén csendben kihagyja a hangot (a program indul).
-  * A BE/KI állapot és a hangerő a `settings.json`-ban megmarad az újraindítás után is.
-"""
 from __future__ import annotations
 
 import builtins
@@ -23,7 +13,6 @@ from typing import Callable, Deque, Dict, List, Optional
 
 SAMPLE_RATE = 22050
 
-# ------------------------------------------------------------------ hangok szintézise
 def _env(i: int, n: int, attack: float = 0.01, release: float = 0.4) -> float:
     t = i / max(1, n)
     a = min(1.0, t / max(1e-6, attack))
@@ -65,7 +54,6 @@ SOUND_RECIPES: Dict[str, Callable[[], List[float]]] = {
     "camera": lambda: _tone(500, 380, 0.09, 0.22, noise=0.45),
 }
 
-# eseményenkénti minimális várakozás (másodperc) - ennél gyakrabban nem szólal meg
 COOLDOWNS: Dict[str, float] = {
     "click": 0.05, "spawn": 1.0, "collect": 0.18, "charge": 0.7, "low_energy": 4.0, "attack": 0.28,
     "message": 0.6, "help": 1.6, "complete": 2.0, "camera": 0.25,
@@ -81,7 +69,6 @@ def write_wav(path: str, samples: List[float]) -> None:
 
 
 def ensure_sound_files(folder: str) -> Dict[str, str]:
-    """Létrehozza a hiányzó hangfájlokat; visszaadja a név -> útvonal leképezést (csak a létező fájlokra)."""
     paths: Dict[str, str] = {}
     try:
         os.makedirs(folder, exist_ok=True)
@@ -94,11 +81,10 @@ def ensure_sound_files(folder: str) -> Dict[str, str]:
                 write_wav(p, recipe())
             paths[name] = p
         except Exception:
-            continue          # egy hang hiánya nem akadályozhat semmit
+            continue
     return paths
 
 
-# ------------------------------------------------------------------ lejátszó háttér
 class _PandaSound:
     def __init__(self, handle):
         self.h = handle
@@ -109,7 +95,6 @@ class _PandaSound:
 
 
 def default_loader(path: str):
-    """Panda3D hangbetöltő (az Ursina alatt van). Hiba / hiányzó hangrendszer esetén None."""
     base = getattr(builtins, "base", None)
     if base is None:
         return None
@@ -122,8 +107,8 @@ def default_loader(path: str):
 
 
 class SoundManager:
-    MAX_PLAYS_PER_WINDOW = 5          # polifónia-korlát: ennyi hang indulhat el ...
-    WINDOW = 0.25                     # ... ekkora időablakon belül
+    MAX_PLAYS_PER_WINDOW = 5
+    WINDOW = 0.25
 
     def __init__(self, sounds_dir: str, settings_path: Optional[str] = None,
                  loader: Callable[[str], object] = default_loader, clock: Callable[[], float] = time.monotonic):
@@ -150,7 +135,6 @@ class SoundManager:
         return len(self.handles) > 0
 
     def play(self, name: str) -> bool:
-        """Lejátssza a hangot, ha be van kapcsolva, létezik és a várakozási/polifónia-korlát engedi."""
         if not self.enabled:
             return False
         h = self.handles.get(name)
@@ -198,7 +182,6 @@ class SoundManager:
         self.set_volume(nxt)
         return self.volume
 
-    # ---- tartós beállítások
     def load_settings(self) -> None:
         if not self.settings_path or not os.path.exists(self.settings_path):
             return

@@ -5,7 +5,6 @@ import time
 from collections import deque
 from typing import Tuple, List, Optional, Dict, Any
 
-# Munkakönyvtár rögzítése a main.py mappájára
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(SCRIPT_DIR)
 if SCRIPT_DIR not in sys.path:
@@ -49,30 +48,24 @@ from camera_rig import OuterCameraState, fpv_pose, rate_limited_angle, follow_pr
 from evolution import EvolutionaryAlgorithm
 
 
-# ==============================================================================
-# BIZTONSÁGOS URSINA SZÍNSEGÉDFÜGGVÉNYEK
-# ==============================================================================
 def rgb(r: int, g: int, b: int):
-    """Ursina-szín 0..255 RGB értékekből (0..1 tartományra normalizálva)."""
     return color.Color(r / 255.0, g / 255.0, b / 255.0, 1.0)
 
 
 def rgba(r: int, g: int, b: int, a: int = 255):
-    """Ursina-szín 0..255 RGBA értékekből (0..1 tartományra normalizálva)."""
     return color.Color(r / 255.0, g / 255.0, b / 255.0, a / 255.0)
 
 
-# Központilag módosítható billentyűkiosztás
 KEYS: Dict[str, str] = {
-    "gui_toggle": "tab",        # a teljes szimulációs GUI elrejtése / visszaállítása
-    "fullscreen": "f11",        # teljes képernyő ki/be
-    "step": ".",                # 1 tick léptetés
-    "settings": "o",            # GUI- és kamera-beállítások panel
-    "fit_map": "end",           # teljes pálya belátható nézete
-    "follow": "z",              # kijelölt robot követése ki/be
-    "camera_home": "home",      # alapértelmezett kameranézet
-    "comm": "k",                # kommunikációs elemek (chat log + szerepcímkék) ki/be
-    "sound": "b",               # hangeffektek BE/KI
+    "gui_toggle": "tab",
+    "fullscreen": "f11",
+    "step": ".",
+    "settings": "o",
+    "fit_map": "end",
+    "follow": "z",
+    "camera_home": "home",
+    "comm": "k",
+    "sound": "b",
 }
 
 
@@ -80,7 +73,6 @@ CHAR_W_UI = 0.0171
 
 
 def fit_text_scale(text: str, base_scale: float, width_ui: float, min_factor: float = 0.55) -> float:
-    """A gomb feliratának skálája úgy, hogy beleférjen a gomb szélességébe."""
     clean = text.replace("\n", " ")
     need = max(1, len(clean)) * CHAR_W_UI * base_scale
     avail = width_ui * 0.90
@@ -90,7 +82,6 @@ def fit_text_scale(text: str, base_scale: float, width_ui: float, min_factor: fl
 
 
 class UI:
-    """Referencia kép szerinti modern, sötétkék-smaragd dashboard színpaletta."""
     BG = rgb(10, 14, 20)
     PANEL = rgba(16, 22, 32, 242)
     PANEL_INNER = rgba(21, 29, 42, 248)
@@ -126,7 +117,6 @@ class UI:
 
 
 class ProgressBarUI:
-    """Vízszintes folyamatsáv (progress bar) kártyákhoz, szektorokhoz és utility értékekhez."""
 
     def __init__(
         self,
@@ -181,9 +171,6 @@ for _m_data in MAP_CATALOG.values():
         _m_data["difficulty"] = _m_data["difficulty"].replace("★", "*").replace("☆", "-")
 
 
-# ==============================================================================
-# 0. ALKALMAZÁS-IKON
-# ==============================================================================
 def ensure_app_icon() -> str:
     icon_dir = os.path.join(SCRIPT_DIR, "textures")
     icon_path = os.path.join(icon_dir, "ursina.ico")
@@ -203,9 +190,6 @@ def ensure_app_icon() -> str:
     return icon_path
 
 
-# ==============================================================================
-# 1. AUTOMATIKUS NAGY FELBONTÁSÚ TEXTÚRA-GENERÁTOR
-# ==============================================================================
 def ensure_3d_textures() -> str:
     tex_dir = os.path.join(SCRIPT_DIR, "assets", "textures")
     os.makedirs(tex_dir, exist_ok=True)
@@ -334,9 +318,6 @@ def ensure_3d_textures() -> str:
     return tex_dir
 
 
-# ==============================================================================
-# 2. MATPLOTLIB EVOLÚCIÓS ELEMZŐ ABLAK
-# ==============================================================================
 def show_matplotlib_stats(history: dict, mode_name: str = "CLASSIC") -> None:
     if len(history["generation"]) == 0:
         print("Még nincs lezárt generáció a grafikonok kirajzolásához!")
@@ -404,9 +385,6 @@ def show_matplotlib_stats(history: dict, mode_name: str = "CLASSIC") -> None:
     plt.show()
 
 
-# ==============================================================================
-# 3. 3D RÉSZECSKEEFFEKT-MOTOR
-# ==============================================================================
 class ParticleSystem3D:
     MAX_PARTICLES = 110
 
@@ -512,9 +490,6 @@ class ParticleSystem3D:
         self.particles = alive_list
 
 
-# ==============================================================================
-# 4. TÖBBKOMPONENSŰ 3D ROBOTPORSZÍVÓ MODELL (RobotVisual3D)
-# ==============================================================================
 STATE_URSINA_COLORS = {
     "WAITING_HELP": rgb(244, 114, 182),
     "CLEANING": rgb(56, 189, 248),
@@ -579,7 +554,6 @@ MODE_CATALOG: Dict[str, Dict[str, str]] = {
 
 
 class RobotVisual3D:
-    """Részletes, többrészes 3D-s robotporszívó modell Ursina Engine-ben."""
 
     def __init__(self, agent: RobotAgent, robot_tex, use_lit_shader: bool, on_select_cb):
         self.agent = agent
@@ -656,7 +630,6 @@ class RobotVisual3D:
             unlit=True,
         )
 
-        # A referencia képen látható fehér kijelölő gyűrű
         self.selection_ring = Entity(
             parent=self.root,
             model="sphere",
@@ -720,9 +693,6 @@ class RobotVisual3D:
         destroy(self.root)
 
 
-# ==============================================================================
-# 5. TELJESÍTMÉNYMÉRŐ (PerformanceMonitor)
-# ==============================================================================
 class PerformanceMonitor:
     def __init__(self, window_size: int = 100):
         self.frame_times: deque = deque(maxlen=window_size)
@@ -766,9 +736,6 @@ class PerformanceMonitor:
             self.decisions_per_sec = 0.0
 
 
-# ==============================================================================
-# 6. FŐ 3D URSINA SZIMULÁCIÓS ALKALMAZÁS
-# ==============================================================================
 class UrsinaSimulationController:
     GRID_W = 88
     GRID_H = 60
@@ -821,7 +788,7 @@ class UrsinaSimulationController:
 
         self.in_menu: bool = True
         self.paused: bool = False
-        self.speed_idx: int = 3  # 1.0x
+        self.speed_idx: int = 3
         self.tick_accumulator: float = 0.0
         self.current_step: int = 0
         self.show_summary_modal: bool = False
@@ -843,7 +810,7 @@ class UrsinaSimulationController:
         self.inspector_tab: str = "DECISION"
         self.ev_filter: str = "MIND"
         self.chat_filter: str = "MIND"
-        self.bottom_log_mode: str = "CHAT"  # "CHAT" vagy "EVENT"
+        self.bottom_log_mode: str = "CHAT"
         self.chat_scroll_offset: int = 0
         self.visible_chat_senders: List[int] = []
 
@@ -941,7 +908,6 @@ class UrsinaSimulationController:
         w, h = self.env.width, self.env.height
         floor_tex = self.textures[m_cfg["floor_tex"]]
 
-        # Sötét, letisztult alaplap smaragdzöld szegéllyel a referencia kép alapján
         base_border = Entity(
             model="cube",
             position=(w / 2.0, -0.30, h / 2.0),
@@ -991,7 +957,6 @@ class UrsinaSimulationController:
             )
             self.map_entities.append(hz_ent)
 
-        # Belső és külső falak smaragdzöld-türkiz izometrikus stílusban
         for x0, y0, rw, rh in extract_merged_rectangles(self.env.obstacle_grid, 1):
             is_outer = x0 == 0 or y0 == 0 or (x0 + rw >= w) or (y0 + rh >= h)
             if is_outer:
@@ -1154,9 +1119,6 @@ class UrsinaSimulationController:
         )
         self.ring_entities.append((ring, [0.0, duration]))
 
-    # ==========================================================================
-    # KÁRTYA- ÉS GOMBÉPÍTŐ SEGÉDEK A REFERENCIA KÉP DIZÁJNJÁHOZ
-    # ==========================================================================
     @staticmethod
     def _make_card(parent, cx: float, cy: float, w: float, h: float, bg=UI.PANEL, edge=UI.PANEL_EDGE, z: float = 0.0):
         border = Entity(
@@ -1205,7 +1167,7 @@ class UrsinaSimulationController:
             position=(pos[0], pos[1], z),
             scale=sc,
             color=col,
-            highlight_color=col,  # Saját hover kezelést használunk
+            highlight_color=col,
             pressed_color=UI.BTN_PRESSED,
         )
 
@@ -1232,9 +1194,6 @@ class UrsinaSimulationController:
         return btn
 
 
-    # ==========================================================================
-    # HUD FELÉPÍTÉSE A REFERENCIA KÉP ALAPJÁN
-    # ==========================================================================
     def _build_hud_ui(self) -> None:
         self.hud_root = Entity(parent=camera.ui)
         self.gui = GuiManager(on_change=self._on_gui_state_changed)
@@ -1244,7 +1203,6 @@ class UrsinaSimulationController:
             self.gui.add_panel(name, root, anchor, **kw)
             return root
 
-        # ------------------------------------------------------------ 1. BAL FELSŐ SZIGET (topbar)
         top_root = new_panel(
             "topbar",
             "TL",
@@ -1274,10 +1232,8 @@ class UrsinaSimulationController:
             scale=0.56,
             color=UI.TEXT_DIM,
         )
-        # Kompatibilitási szövegmező
         self.top_bar_text = Text(parent=top_root, text=" ", position=(-0.85, 0.46, -0.01), scale=0.55, enabled=False)
 
-        # ------------------------------------------------------------ 2. FELSŐ KÖZÉPSŐ SZIGET (speed)
         spd = new_panel(
             "speed",
             "TC",
@@ -1325,7 +1281,6 @@ class UrsinaSimulationController:
             spd, left_x=0.005, cy=0.443, width=0.265, height=0.006, fg_color=UI.PRIMARY
         )
 
-        # ------------------------------------------------------------ 3. JOBB FELSŐ SZIGET (profiler)
         prof = new_panel(
             "profiler",
             "TR",
@@ -1354,7 +1309,6 @@ class UrsinaSimulationController:
             text_scale=0.58,
         )
 
-        # ------------------------------------------------------------ 4. FPV OVERLAY (középen)
         fpv_root = new_panel("fpv", "C", title="FPV szenzor-overlay")
         self.fpv_overlay = Entity(parent=fpv_root, enabled=False)
         Entity(
@@ -1379,7 +1333,6 @@ class UrsinaSimulationController:
             color=UI.TITLE,
         )
 
-        # ------------------------------------------------------------ 5. BAL OSZLOP: STATISZTIKÁK (stats)
         sts = new_panel(
             "stats",
             "TL",
@@ -1424,14 +1377,12 @@ class UrsinaSimulationController:
                 )
         self.sidebar_stats_text = Text(parent=sts, text=" ", position=(-0.85, 0.38, -0.01), scale=0.5, enabled=False)
 
-        # ------------------------------------------------------------ 6. BAL OSZLOP: KAMERA ÉS SZEKTOROK (controls)
         ctl = new_panel(
             "controls",
             "BL",
             title="Kamera és Szektorok",
             rects=[(-0.735, -0.030, 0.27, 0.265), (-0.735, -0.335, 0.27, 0.29)],
         )
-        # Kamera kártya
         self._make_card(ctl, -0.735, -0.030, 0.27, 0.265)
         Text(
             parent=ctl,
@@ -1471,7 +1422,6 @@ class UrsinaSimulationController:
             ctl, "60%", (-0.672, -0.114), (0.115, 0.034), self.cycle_sound_volume, text_scale=0.56
         )
 
-        # Szektorok kártya
         self._make_card(ctl, -0.735, -0.335, 0.27, 0.29)
         Text(
             parent=ctl,
@@ -1519,7 +1469,6 @@ class UrsinaSimulationController:
             ctl, "Grafikonok", (-0.672, -0.405), (0.115, 0.038), self.open_matplotlib, text_scale=0.56
         )
 
-        # ------------------------------------------------------------ 7. JOBB OLDALI ROBOT INSPECTOR ÉS AKCIÓSÁV
         side_bg_root = new_panel(
             "sidebar_bg",
             "TR",
@@ -1533,7 +1482,6 @@ class UrsinaSimulationController:
 
         ins = new_panel("inspector", "TR", title="Robot adatlap", group="main")
 
-        # Felső fülválasztó gombok: AI döntés | Genom és memória
         self.btn_tab_dec = self._make_btn(
             ins,
             "AI döntés",
@@ -1559,7 +1507,6 @@ class UrsinaSimulationController:
             text_scale=0.56,
         )
 
-        # Robot név, állapot és szerep/személyiség
         self.insp_name_text = Text(
             parent=ins,
             text="R-01",
@@ -1583,7 +1530,6 @@ class UrsinaSimulationController:
             color=UI.TEXT_DIM,
         )
 
-        # Akku és Fitnesz mini kártyák
         self._make_card(ins, 0.582, 0.208, 0.174, 0.082, bg=UI.PANEL_INNER, edge=UI.PANEL_EDGE, z=-0.005)
         self.insp_bat_val = Text(
             parent=ins,
@@ -1619,7 +1565,6 @@ class UrsinaSimulationController:
             color=UI.TEXT_DIM,
         )
 
-        # --- AI DÖNTÉS FÜL TARTALMA
         self.insp_dec_root = Entity(parent=ins)
         Text(
             parent=self.insp_dec_root,
@@ -1711,7 +1656,6 @@ class UrsinaSimulationController:
             )
             self.comm_chain_texts.append(ct)
 
-        # --- GENOM ÉS MEMÓRIA FÜL TARTALMA
         self.insp_gen_root = Entity(parent=ins, enabled=False)
         Text(
             parent=self.insp_gen_root,
@@ -1767,10 +1711,8 @@ class UrsinaSimulationController:
             color=UI.TEXT_DIM,
         )
 
-        # Háttér-kompatibilitási szövegmező
         self.inspector_text = Text(parent=ins, text=" ", position=(0.495, 0.12, -0.01), scale=0.5, enabled=False)
 
-        # Jobb alsó 4 akciógomb (Stat CSV | Újra | Köv. gen. | Rádió)
         self.btn_csv = self._make_btn(
             ins, "Stat\nCSV", (0.536, -0.415), (0.084, 0.068), self.save_stats_csv, text_scale=0.54
         )
@@ -1797,7 +1739,6 @@ class UrsinaSimulationController:
         )
         self.btn_labels.enabled = False
 
-        # ------------------------------------------------------------ 8. ALSÓ ROBOT CHAT LOG KÁRTYA (chat)
         chat = new_panel(
             "chat",
             "BL",
@@ -1920,7 +1861,6 @@ class UrsinaSimulationController:
             enabled=False,
         )
 
-        # ------------------------------------------------------------ 9. FORDULÓ-ÖSSZEGZŐ MODAL (summary)
         summ = new_panel("summary", "C", title="Forduló-összegző", hideable=False)
         self.summary_modal = Entity(
             parent=summ,
@@ -1939,7 +1879,6 @@ class UrsinaSimulationController:
             enabled=False,
         )
 
-        # ------------------------------------------------------------ 10. PANELEK ÉS KAMERA BEÁLLÍTÁSOK MODAL (settings)
         set_root = new_panel(
             "settings",
             "C",
@@ -2058,7 +1997,6 @@ class UrsinaSimulationController:
             z=-0.05,
         )
 
-        # ------------------------------------------------------------ 11. OLDALSÓ FÜL (tab)
         tab_root = new_panel("tab", "CR", title="Oldalsó fül", default_visible=False)
         self.side_tab_btn = UButton(
             parent=tab_root,
@@ -2095,7 +2033,6 @@ class UrsinaSimulationController:
         self.gui.refresh()
 
     def _layout_topbar(self, panel, aspect: float, s: float) -> None:
-        """A bal felső információs kártya mindig a képernyőn belül marad."""
         panel.rects = [(-0.62, 0.455, 0.50, 0.054)]
 
     def _zoom_camera(self, delta: float) -> None:
@@ -2109,7 +2046,6 @@ class UrsinaSimulationController:
         if self.btn_chat_mode.text_entity is not None:
             self.btn_chat_mode.text_entity.color = UI.TITLE if is_ev else UI.TEXT
 
-    # ---------------------------------------------------------------- GUI-vezérlés
     def _on_gui_state_changed(self) -> None:
         if not hasattr(self, "settings_toggle_btns"):
             return
@@ -2166,7 +2102,6 @@ class UrsinaSimulationController:
             return
         self.gui.toggle_local("settings")
 
-    # ---------------------------------------------------------------- ablakméret / képarány
     def _poll_window_layout(self) -> None:
         try:
             aspect = float(window.aspect_ratio)
@@ -2223,7 +2158,6 @@ class UrsinaSimulationController:
         except Exception:
             pass
 
-    # ---------------------------------------------------------------- kamera-segédek
     def _snapshot_outer(self) -> OuterCameraState:
         return OuterCameraState(
             float(self.cam_pivot.x), float(self.cam_pivot.y), float(self.cam_pivot.z),
@@ -2327,9 +2261,6 @@ class UrsinaSimulationController:
             pass
         self.select_agent(agent_id)
 
-    # ==========================================================================
-    # FŐMENÜ (EGYSÉGESÍTVE A REFERENCIA KÉP DIZÁJNRENDSZERÉVEL)
-    # ==========================================================================
     def _build_main_menu_ui(self) -> None:
         self.menu_root = Entity(parent=camera.ui, z=-0.10)
         self.menu_mode_btns: Dict[str, Any] = {}
@@ -2339,7 +2270,6 @@ class UrsinaSimulationController:
             parent=self.menu_root, model="quad", color=UI.BG, scale=(3.4, 1.4), position=(0, 0, 0)
         )
 
-        # Felső fejléckártya
         self._make_card(self.menu_root, 0.0, 0.41, 1.54, 0.13, bg=UI.PANEL, edge=UI.PANEL_EDGE, z=-0.001)
         Text(
             parent=self.menu_root,
@@ -2358,7 +2288,6 @@ class UrsinaSimulationController:
             color=UI.TEXT_DIM,
         )
 
-        # 3 oszlopos kártyaelrendezés a referencia kép stílusában
         self._make_card(self.menu_root, -0.53, -0.06, 0.48, 0.74, bg=UI.PANEL, edge=UI.PANEL_EDGE, z=-0.001)
         self._make_card(self.menu_root, 0.0, -0.06, 0.52, 0.74, bg=UI.PANEL, edge=UI.PANEL_EDGE, z=-0.001)
         self._make_card(self.menu_root, 0.53, -0.06, 0.48, 0.74, bg=UI.PANEL, edge=UI.PANEL_EDGE, z=-0.001)
@@ -2559,7 +2488,6 @@ class UrsinaSimulationController:
         self._saved_outer = None
         self._refresh_cam_settings_labels()
 
-    # ---------------------------------------------------------------- hang
     def _play(self, name: str) -> None:
         snd = getattr(self, "sound", None)
         if snd is not None:
@@ -2621,7 +2549,6 @@ class UrsinaSimulationController:
             elif sel_agent.energy_ratio > 0.4:
                 self._low_energy_notified.discard(sel_agent.id)
 
-    # ---------------------------------------------------------------- kommunikációs elemek
     def toggle_comm_display(self) -> None:
         show = not self.gui.is_local("chat")
         self.gui.set_local("chat", show)
@@ -2981,9 +2908,6 @@ class UrsinaSimulationController:
                 rem_rings.append((ent, t_pair))
         self.ring_entities = rem_rings
 
-    # ==========================================================================
-    # SZÖVEGFORMÁZÓ SEGÉDEK A REFERENCIA KÉP STÍLUSÁHOZ
-    # ==========================================================================
     @staticmethod
     def _short_alt_name(name: str) -> str:
         mapping = {
@@ -3130,21 +3054,17 @@ class UrsinaSimulationController:
         at_base = sum(1 for a in agents if a.alive and (a.returned_to_base or a.reached_goal))
         rem_dirt = int((self.env.dirt_grid > 0).sum())
 
-        # 1. Bal felső sziget
         self.top_mode_text.text = MODE_CATALOG[self.selected_mode]["short"]
         self.top_map_text.text = MAP_CATALOG[self.selected_map]["name"]
         self.top_gen_text.text = f"Generáció #{self.ea.generation}"
 
-        # 2. Középső felső sziget (Tick + progress bar)
         self.tick_progress_label.text = f"Tick {self.current_step} / {self.max_steps}"
         self.tick_progress_bar.set_progress(self.current_step / max(1, self.max_steps), UI.PRIMARY)
 
-        # 3. Jobb felső sziget (FPS, entitás, ütköző)
         ent_count = len(self.map_entities) + len(self.dirt_entities) + len(self.robot_visuals) * 8 + len(self.particles.particles)
         col_count = len(self.map_entities) + len(self.robot_visuals) * 2
         self.profiler_text.text = f"{self.perf.avg_fps:.0f} FPS    entitás {ent_count}    ütköző {col_count}"
 
-        # 4. FPV overlay
         self.fpv_overlay.enabled = self.camera_mode == "FPV" and sel_agent is not None
         if self.fpv_overlay.enabled and sel_agent is not None:
             hdg = int(math.degrees(sel_agent.render_angle)) % 360
@@ -3154,7 +3074,6 @@ class UrsinaSimulationController:
                 f"CÉLPONT: {sel_agent.current_target_desc}"
             )
 
-        # 5. Bal oldali Statisztika kártya
         stat_vals = [
             f"{len(living)} / {n - len(living)}",
             f"{self.env.total_dirt_cleaned}",
@@ -3166,7 +3085,6 @@ class UrsinaSimulationController:
         for idx, val_str in enumerate(stat_vals):
             self.stat_value_texts[idx].text = val_str
 
-        # 6. Bal alsó Szektorok kártya
         cleared_cnt = 0
         claimed_cnt = 0
         in_prog_cnt = 0
@@ -3197,7 +3115,6 @@ class UrsinaSimulationController:
             f"{cleared_cnt} kész, {in_prog_cnt} folyamatban, {claimed_cnt} lefoglalva{owners_sfx}"
         )
 
-        # 7. Jobb oldali Robot Inspector
         if sel_agent is not None:
             fit_val = self.ea.compute_fitness(sel_agent, goal_pos=self.env.goal_pos)
             exp = sel_agent.explanation
@@ -3268,7 +3185,6 @@ class UrsinaSimulationController:
                     f"Utolsó döntések:\n{log_str}"
                 )
 
-        # 8. Alsó Chat Log / Eseménynapló kártya
         if self.bottom_log_mode == "EVENT":
             self.chat_header_text.text = "Rendszer- és eseménynapló"
             self.event_log_text.enabled = True

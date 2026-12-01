@@ -7,18 +7,12 @@ from coordination import ROLE_LABEL, ROLE_PROFILES, ROLE_SHORT, RoleProfile
 
 
 def lerp_angle(a: float, b: float, t: float) -> float:
-    """Legrövidebb ív mentén történő sima szöginterpoláció (radiánban)."""
     diff = (b - a + math.pi) % (2.0 * math.pi) - math.pi
     return a + diff * t
 
 
 @dataclass
 class AgentMessage:
-    """
-    Strukturált kommunikációs protokoll üzenet-objektum robotok közötti adatcseréhez.
-    Kategóriák: [INFO], [TASK], [ENERGY], [HELP], [WARNING], [TEAM], [COMBAT]
-    Státuszok : QUEUED, DELIVERED, ACCEPTED, REJECTED, EXPIRED, DROPPED
-    """
     msg_id: str
     sender_id: int
     sender_name: str
@@ -38,19 +32,17 @@ class AgentMessage:
     ref_msg_id: Optional[str] = None
     status: str = "QUEUED"
     reaction_note: str = ""
-    # --- Multi-Agent bővítés (mind alapértelmezett értékű, a régi kód változatlanul működik)
-    sender_role: str = ""                 # a küldő szerepe a küldéskor (pl. "SCOUT")
-    thread_id: str = ""                   # összetartozó üzenetek (kérés -> válasz) közös azonosítója
-    target_key: str = ""                  # a célpont / foglalás kulcsa (TASK_*, TARGET_*)
-    delivered_tick: int = -1              # mikor ért el legalább egy címzettet
-    processed_tick: int = -1              # mikor dolgozta fel az első címzett
-    processed_by: List[int] = field(default_factory=list)   # akik ténylegesen feldolgozták
-    origin: Optional[np.ndarray] = None   # a küldő pozíciója küldéskor (a hatótáv ehhez képest számolódik)
+    sender_role: str = ""
+    thread_id: str = ""
+    target_key: str = ""
+    delivered_tick: int = -1
+    processed_tick: int = -1
+    processed_by: List[int] = field(default_factory=list)
+    origin: Optional[np.ndarray] = None
 
 
 @dataclass
 class MemorySpot:
-    """Az ágens memóriájában tárolt térbeli megfigyelés."""
     pos: np.ndarray
     value: float
     tick_seen: int
@@ -58,10 +50,6 @@ class MemorySpot:
 
 
 class AgentMemory:
-    """
-    Korlátozott kapacitású, idővel elévülő (TTL) lokális ágens-memória.
-    Minden robot csak a saját szenzorai és a kapott rádióüzenetek alapján építi fel világképét.
-    """
 
     def __init__(self, max_spots: int = 12):
         self.max_spots: int = max_spots
@@ -73,14 +61,13 @@ class AgentMemory:
         self.unreachable_targets: List[Tuple[np.ndarray, int]] = []
         self.last_positions: List[np.ndarray] = []
         self.stuck_counter: int = 0
-        # --- Multi-Agent bővítés
-        self.peers: Dict[int, Dict[str, Any]] = {}               # ismert társak (üzenetből / szenzorból)
-        self.target_claims: Dict[str, Tuple[int, int, np.ndarray]] = {}   # célpont-kulcs -> (foglaló, tick, pozíció)
-        self.rejected_by: Dict[int, int] = {}                    # ki utasította el a legutóbbi felkérésemet (tick)
-        self.threats: Dict[int, Tuple[np.ndarray, int, float]] = {}       # veszélyes robot id -> (poz, tick, súly)
-        self.explored: Dict[Tuple[int, int], int] = {}           # durva rács: cella -> utolsó látogatás (tick)
-        self.sent_offers: Dict[str, int] = {}                    # kiküldött feladat-felkérések: kulcs -> tick
-        self.last_dirt_seen: int = 0                             # utolsó tick, amikor szemetet látott / jelzést kapott
+        self.peers: Dict[int, Dict[str, Any]] = {}
+        self.target_claims: Dict[str, Tuple[int, int, np.ndarray]] = {}
+        self.rejected_by: Dict[int, int] = {}
+        self.threats: Dict[int, Tuple[np.ndarray, int, float]] = {}
+        self.explored: Dict[Tuple[int, int], int] = {}
+        self.sent_offers: Dict[str, int] = {}
+        self.last_dirt_seen: int = 0
 
     def cleanup(self, current_tick: int) -> None:
         self.dirt_spots = [s for s in self.dirt_spots if current_tick - s.tick_seen <= s.ttl]
@@ -114,8 +101,7 @@ class AgentMemory:
         if len(self.dirt_spots) > self.max_spots:
             self.dirt_spots.pop(0)
 
-    # ------------------------------------------------------------ Multi-Agent segédek
-    CELL: int = 16   # a felderítési rács cellamérete
+    CELL: int = 16
 
     @staticmethod
     def target_key(pos: np.ndarray) -> str:
@@ -135,14 +121,12 @@ class AgentMemory:
         self.target_claims.pop(key, None)
 
     def is_claimed_by_other(self, pos: np.ndarray, me: int, radius: float = 6.0) -> bool:
-        """Más robot által lefoglalt célpont közelében van-e a pozíció (a saját foglalás nem számít)."""
         for owner, _t, cpos in self.target_claims.values():
             if owner != me and float(np.linalg.norm(cpos - pos)) < radius:
                 return True
         return False
 
     def best_unclaimed_dirt(self, my_pos: np.ndarray, me: int, max_dist: float = 160.0) -> Optional[MemorySpot]:
-        """A legközelebbi, más által NEM lefoglalt, emlékezetben tárolt szemétgóc."""
         best, best_d = None, max_dist
         for spot in self.dirt_spots:
             if self.is_claimed_by_other(spot.pos, me):
@@ -159,10 +143,6 @@ class AgentMemory:
 
     def pick_frontier(self, my_pos: np.ndarray, grid_w: int, grid_h: int, obstacle_grid: np.ndarray,
                       tick: int) -> Optional[np.ndarray]:
-        """
-        Felderítési célpont: a legközelebbi, még meg nem látogatott (vagy a legrégebben látogatott) szabad
-        rács-cella középpontja. Ritkán (érkezéskor / lejáratkor) hívjuk, nem minden tickben.
-        """
         gw, gh = (grid_w + self.CELL - 1) // self.CELL, (grid_h + self.CELL - 1) // self.CELL
         best, best_score = None, 1e18
         for cx in range(gw):
@@ -174,7 +154,7 @@ class AgentMemory:
                 d = math.hypot(px - my_pos[0], py - my_pos[1])
                 if d < 6.0:
                     continue
-                age_pen = 0.0 if last is None else 400.0 + (tick - last) * -0.5    # látogatottak hátrébb sorolva
+                age_pen = 0.0 if last is None else 400.0 + (tick - last) * -0.5
                 score = d + age_pen
                 if score < best_score:
                     best, best_score = np.array([px, py], dtype=np.float32), score
@@ -192,7 +172,6 @@ class AgentMemory:
 
 @dataclass
 class DecisionExplanation:
-    """Valós idejű döntésmagyarázó struktúra a 3D-s GUI Inspector számára."""
     current_goal: str = "Inicializálás"
     perceived_env: str = "Szenzorok indítása"
     last_message_effect: str = "Nincs feldolgozott üzenet"
@@ -203,17 +182,6 @@ class DecisionExplanation:
 
 @dataclass
 class Genome:
-    """
-    A robotporszívó 8-génes kromoszómája ([0.0, 1.0] normalizált NumPy vektor):
-      [0] aggressiveness : Támadási hajlam és versengés
-      [1] risk_tolerance : Kockázatvállalási energiaküszöb
-      [2] speed_gene     : Mozgási sebesség skálázó tényezője
-      [3] dirt_affinity  : Szennyeződés-fókusz súlya
-      [4] wall_avoidance : Akadály- és veszélyzóna-elkerülés
-      [5] cooperation    : Segélynyújtási, energiaátadási és csapatmunkára való hajlam
-      [6] return_caution : Hazatérési / biztonsági energiatartalék szorzó
-      [7] comm_tendency  : Kommunikációs aktivitás és feladatátvételi rugalmasság
-    """
     genes: np.ndarray
 
     def __post_init__(self) -> None:
@@ -290,10 +258,6 @@ class Genome:
 
 
 class RobotAgent:
-    """
-    Autonóm AI ágens saját memóriával, 7-lépéses döntési ciklussal,
-    strukturált kommunikációval és folyamatos 3D-s (sub-tick) vizuális interpolációval.
-    """
 
     MAX_ENERGY: float = 100.0
     SENSOR_RANGE: float = 26.0
@@ -347,8 +311,7 @@ class RobotAgent:
         self.death_reason: str = "Aktív"
         self.state: str = "CLEANING"
         self.role: str = self._compute_personality_label()
-        # --- Multi-Agent állapot (a szerep és a közös munka állapotai)
-        self.personality: str = self.role           # a korábbi, genom-alapú jellemző-címke
+        self.personality: str = self.role
         self.role_id: str = "GENERAL"
         self.role_since: int = 0
         self.role_lock_until: int = 0
@@ -370,8 +333,8 @@ class RobotAgent:
         self.known_partners: set = set()
 
     def reset_multiagent_state(self) -> None:
-        self.commitment: Optional[Dict[str, Any]] = None      # elfogadott megosztott célpont
-        self.awaiting_help: Optional[Dict[str, Any]] = None   # segítséget kértem, és várom
+        self.commitment: Optional[Dict[str, Any]] = None
+        self.awaiting_help: Optional[Dict[str, Any]] = None
         self.ally_target_tick: int = -999
         self.last_attacker_id: Optional[int] = None
         self.last_attacked_tick: int = -999
@@ -386,7 +349,6 @@ class RobotAgent:
         return ROLE_PROFILES.get(self.role_id, ROLE_PROFILES["GENERAL"])
 
     def set_role(self, role_id: str, tick: int, hold: int = 150) -> None:
-        """Szerep beállítása (zárolással). A szerep a döntéseket a ROLE_PROFILES súlyain keresztül módosítja."""
         old = self.role_id
         self.role_id = role_id if role_id in ROLE_PROFILES else "GENERAL"
         self.role_since = tick
@@ -397,18 +359,17 @@ class RobotAgent:
             self.log_decision(tick, f"Szerepváltás: {ROLE_LABEL[old]} -> {ROLE_LABEL[self.role_id]}")
 
     def forget_peer(self, pid: int, tick: int) -> None:
-        """Kiesett / elérhetetlen társ eltávolítása minden hivatkozásból (nincs érvénytelen címzett)."""
         self.memory.peers.pop(pid, None)
         self.memory.threats.pop(pid, None)
         self.memory.partner_battery.pop(pid, None)
         for key in [k for k, v in self.memory.target_claims.items() if v[0] == pid]:
-            self.memory.target_claims.pop(key, None)       # a kiesett robot foglalása felszabadul
+            self.memory.target_claims.pop(key, None)
         if self.ally_target_id == pid:
             self.ally_target_id, self.ally_target_pos = None, None
         if self.awaiting_help is not None and self.awaiting_help.get("helper") == pid:
             self.awaiting_help["helper"] = None
         if self.commitment is not None and self.commitment.get("source") == pid:
-            pass    # a feladat attól még érvényes marad: a célpont létezik, a kérő már nem fontos
+            pass
 
     def _compute_personality_label(self) -> str:
         g = self.genome
@@ -436,7 +397,6 @@ class RobotAgent:
         return max(0.0, min(1.0, self.energy / max(1.0, self.MAX_ENERGY)))
 
     def sync_render_state(self, alpha: float) -> None:
-        """Sub-tick pozíció és szögelfordulás interpolációja a 3D-s megjelenítő számára."""
         a = max(0.0, min(1.0, alpha))
         self.render_pos = self.prev_pos + (self.pos - self.prev_pos) * a
         self.render_angle = lerp_angle(self.prev_angle, self.angle, a)
@@ -473,7 +433,6 @@ class RobotAgent:
         step_cost = (0.10 + 0.052 * (spd ** 2)) * hazard_factor
         return steps_needed * step_cost * self.genome.return_caution
 
-    # ------------------------------------------------------------------ üzenetek feldolgozása
     @staticmethod
     def _spec(cat: str, rec_id: Optional[int], rec_lbl: str, intent: str, prio: int, pos: np.ndarray, sec: int,
               val: float, text: str, ref: Optional[str] = None, key: str = "", thread: str = "") -> Dict[str, Any]:
@@ -484,7 +443,6 @@ class RobotAgent:
         }
 
     def _evaluate_task(self, msg: AgentMessage, dist: float, base_pos: np.ndarray, mode: str) -> Tuple[bool, str]:
-        """Egy kapott feladat (TASK_ASSIGN / TASK_OFFER) elfogadásának döntése a saját állapot alapján."""
         prof = self.profile
         if self.state in ("FLEEING", "SEEKING_CHARGER", "RETURNING_BASE"):
             return False, f"most {self.state.lower()} állapotban vagyok"
@@ -522,7 +480,6 @@ class RobotAgent:
     def _process_inbox(
         self, tick: int, mode: str, base_pos: np.ndarray, out: List[Dict[str, Any]]
     ) -> None:
-        """A beérkezett üzenetek tényleges feldolgozása: állapotot módosít, és válaszüzeneteket ad az `out` listához."""
         while self.inbox:
             msg = self.inbox.pop(0)
             if tick - msg.sent_tick > msg.ttl:
@@ -590,7 +547,7 @@ class RobotAgent:
             elif msg.intent in ("TASK_ASSIGN", "TASK_OFFER"):
                 key = msg.target_key or AgentMemory.target_key(msg.pos)
                 dist = float(np.linalg.norm(msg.pos - self.pos))
-                self.memory.remember_dirt(msg.pos, msg.value, tick)       # a tudás akkor is hasznos, ha nem vállalja
+                self.memory.remember_dirt(msg.pos, msg.value, tick)
                 if self.memory.target_claims.get(key, (None,))[0] not in (None, self.id):
                     msg.status = "REJECTED"
                     msg.reaction_note = f"{self.name}: a célpontot már lefoglalta valaki"
@@ -761,9 +718,7 @@ class RobotAgent:
                     self.explanation.last_message_effect = note
                     self.record_comm_link(note)
 
-    # ------------------------------------------------------------------ Multi-Agent segédek a döntéshez
     def _tend_commitment(self, tick: int, base_pos: np.ndarray, out: List[Dict[str, Any]]) -> bool:
-        """Az elfogadott megosztott célpont ellenőrzése; teljesülés / lejárat / energiahiány esetén felszabadítja."""
         c = self.commitment
         if c is None:
             return False
@@ -794,7 +749,6 @@ class RobotAgent:
 
     def _frontier_move(self, tick: int, gw: int, gh: int, obstacle_grid: np.ndarray, weight: float = 1.35
                        ) -> Tuple[np.ndarray, str]:
-        """Felderítő mozgás a legközelebbi még nem látott területre (ritkán számolt cél, nem minden tickben)."""
         if (self.frontier is None or tick - self.frontier_tick > 90
                 or float(np.linalg.norm(self.frontier - self.pos)) < 6.0):
             self.frontier = self.memory.pick_frontier(self.pos, gw, gh, obstacle_grid, tick)
@@ -808,7 +762,6 @@ class RobotAgent:
         return (v / max(d, 1e-5)) * weight, f"Felderítő szerep: a(z) ({int(self.frontier[0])}, {int(self.frontier[1])}) körzet még nem látott"
 
     def _pick_task_candidate(self, spot: np.ndarray, tick: int) -> Optional[Tuple[int, str]]:
-        """A célpont megosztására legalkalmasabb ismert társ (szerep, távolság, energia, korábbi elutasítás alapján)."""
         role_w = {"CLEANER": 1.0, "GENERAL": 0.6, "SUPPORT": 0.5, "HUNTER": 0.3, "SCOUT": 0.1}
         best, best_s = None, 0.0
         for pid, p in self.memory.peers.items():
@@ -849,7 +802,7 @@ class RobotAgent:
         outgoing_specs: List[Dict[str, Any]] = []
         prof = self.profile
         if self.ally_target_pos is not None and tick - self.ally_target_tick > 90:
-            self.ally_target_id, self.ally_target_pos = None, None     # lejárt segítő-küldetés
+            self.ally_target_id, self.ally_target_pos = None, None
 
         dirt_vec = sensor_data["dirt_vec"]
         dirt_dist = sensor_data["dirt_dist"]
@@ -990,8 +943,6 @@ class RobotAgent:
             desire_vec += hazard_vec * (0.7 + 1.4 * self.genome.exploration)
 
         elif mode == "COOP":
-            # Hazatérés: lemerülés előtt, vagy ha hosszú ideje nincs több munka (a szenzor 999-et ad, ha nincs kosz a
-            # látótávolságon belül - ez önmagában NEM jelenti, hogy a pályán nincs több kosz, főleg nagy pályán)
             idle_no_work = dirt_dist > 500.0 and sector_dirt_count == 0 and tick - self.memory.last_dirt_seen > 120
             u_return = 96.0 if (self.energy <= est_base_energy + 9.0 or idle_no_work) else 18.0
             u_help = (
@@ -1203,7 +1154,6 @@ class RobotAgent:
             u_hunt *= prof.hunt_mult
             u_flee *= prof.flee_mult
 
-            # Veszélyjelzés hatása (THREAT_DETECTED): a jelzett támadó közelében a gyengébb menekül, az erős szembeszáll
             threat_note = ""
             fresh_threats = [(tid, tp, tt) for tid, (tp, tt, _sev) in self.memory.threats.items() if tick - tt <= 40]
             near_threat = None
@@ -1279,13 +1229,11 @@ class RobotAgent:
 
         reason += threat_note
 
-        # ---- módoktól független kiegészítések (üzenetekből származó, tényleges viselkedésváltozások)
         best_u = alternatives[0][1] if alternatives else 0.0
 
-        # 1) Segítő-küldetés (SOS elfogadva): ANTARCTIC/TDM/CLASSIC módban is ténylegesen odamegy (COOP-ban már van saját ága)
         if mode != "COOP" and self.ally_target_pos is not None and best_u < 88.0 and self.energy_ratio > 0.45:
             if ally_low_dist < 22.0 and sensor_data.get("ally_low_id") == self.ally_target_id:
-                v_a, d_a = ally_low_vec * ally_low_dist, float(ally_low_dist)       # élő szenzor-adat
+                v_a, d_a = ally_low_vec * ally_low_dist, float(ally_low_dist)
             else:
                 v_a = self.ally_target_pos - self.pos
                 d_a = float(np.linalg.norm(v_a))
@@ -1302,7 +1250,6 @@ class RobotAgent:
                 best_label = "Segélykérés teljesítése"
                 alternatives.insert(0, (best_label, 90.0))
 
-        # 2) Veszélyjelzés: a jelzett támadó körzetét a gyengébb robot kerüli (nem szembeszálló, nem menekülő állapotban)
         if mode == "CLASSIC" and near_threat is not None and not strong_me and self.state not in ("HUNTING", "SEEKING_CHARGER"):
             away = self.pos - near_threat[1]
             d_t = max(float(np.linalg.norm(away)), 1e-5)
@@ -1310,7 +1257,6 @@ class RobotAgent:
             if "Veszélyjelzés" not in reason:
                 reason += f" | Veszélyjelzés: R-{near_threat[0]+1:02d} körzetét kerüli ({d_t:.0f}m)"
 
-        # 3) Segítségre várok: energiatakarékos mód + találkozás a segítővel (a kérő is módosítja a viselkedését)
         if self.awaiting_help is not None:
             aw = self.awaiting_help
             if self.energy_received - aw["e0"] >= 6.0:
@@ -1340,7 +1286,6 @@ class RobotAgent:
 
         comm_cooldown = int(28 / max(0.35, self.genome.comm_tendency) * prof.comm_cooldown_mult)
 
-        # ---- Sürgős üzenetek: saját időzítésük van, ezért az általános kommunikációs várakozás nem késlelteti őket
         if (self.energy_ratio < 0.26 and tick - self.last_sos_tick >= 55 and self.genome.cooperation > 0.30
                 and self.awaiting_help is None):
             self.last_comm_tick = tick
@@ -1360,7 +1305,6 @@ class RobotAgent:
             })
         if (mode in ("CLASSIC", "TDM") and self.last_attacker_id is not None
                 and tick - self.last_attacked_tick <= 3 and tick - self.last_threat_msg_tick >= 25):
-            # Veszélyjelzés: megtámadtak -> a hatótávon belüli társak megtudják, ki a támadó és hol van
             self.last_threat_msg_tick = tick
             atk = self.last_attacker_id
             atk_pos = self.last_attacker_pos if self.last_attacker_pos is not None else self.pos
@@ -1431,7 +1375,6 @@ class RobotAgent:
                     "text": f"Ellenséges egység {enemy_dist:.0f}m-re (akkuja ~{enemy_energy:.0f}%)! Közös támadást indítok!",
                 })
 
-        # ---- Célpontmegosztás: saját időzítéssel, hogy a szektor-üzenetek ne éheztessék ki
         if (mode in ("COOP", "CLASSIC") and visible_dirt_count >= prof.share_threshold
                 and dirt_dist <= self.SENSOR_RANGE and (self.genome.cooperation > 0.30 or prof.explore)
                 and tick - self.last_share_tick >= max(10, comm_cooldown // 2)):

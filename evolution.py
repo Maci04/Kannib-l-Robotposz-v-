@@ -7,10 +7,6 @@ from agent import RobotAgent, Genome
 
 
 class EvolutionaryAlgorithm:
-    """
-    Populáció-menedzsment, küldetésspecifikus fitnesz kiértékelés, szelekció és CSV exportálás.
-    Minden játékmód külön statisztikai idősort kap.
-    """
 
     def __init__(
         self,

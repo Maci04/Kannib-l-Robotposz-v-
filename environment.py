@@ -12,20 +12,13 @@ import coordination
 
 @dataclass
 class EventLogEntry:
-    """Rendszerszintű és fizikai eseménynapló-bejegyzés."""
     tick: int
     agent_name: str
-    category: str  # "TAKARÍTÁS", "ENERGIA", "HARC", "KÜLDETÉS"
+    category: str
     message: str
 
 
 def extract_merged_rectangles(grid: np.ndarray, target_val: int) -> List[Tuple[int, int, int, int]]:
-    """
-    Greedy Meshing (2D téglalap-összevonó) algoritmus a 3D-s Ursina pályákhoz.
-    Az összefüggő azonos típusú rácscellákat (falakat, állványokat, padlózónákat)
-    minimális számú (x0, y0, w, h) téglalappá vonja össze, így 5000+ kocka helyett
-    mindössze ~40 optimalizált 3D-s objektumot kell renderelni!
-    """
     w_grid, h_grid = grid.shape
     visited = np.zeros((w_grid, h_grid), dtype=bool)
     rects: List[Tuple[int, int, int, int]] = []
@@ -54,7 +47,6 @@ def extract_merged_rectangles(grid: np.ndarray, target_val: int) -> List[Tuple[i
 
 
 class CommunicationBus:
-    """Dedikált kommunikációs réteg a robotok közötti üzenetküldéshez és archiváláshoz."""
 
     def __init__(
         self,
@@ -71,7 +63,6 @@ class CommunicationBus:
         self.pending_queue: List[AgentMessage] = []
         self.chat_archive: List[AgentMessage] = []
         self.delivered_this_tick: List[AgentMessage] = []
-        # --- spam-védelem: azonos üzenet ismétlésének tiltása időablakon belül + tickenkénti sávszélesség-korlát
         self._recent: Dict[tuple, int] = {}
         self._tick_counter: Tuple[int, int] = (-1, 0)
         self.max_new_per_tick: int = 8
@@ -96,19 +87,16 @@ class CommunicationBus:
         self.unreachable_count = 0
 
     def history_for(self, agent_id: int, limit: int = 20) -> List[AgentMessage]:
-        """Egy robot kommunikációs előzménye (küldött, neki címzett és általa feldolgozott üzenetek) - későbbi panelekhez."""
         out = [m for m in self.chat_archive
                if m.sender_id == agent_id or m.recipient_id == agent_id or agent_id in m.processed_by]
         return out[-limit:]
 
     def thread(self, thread_id: str) -> List[AgentMessage]:
-        """Egy kérés-válasz lánc (többfordulós párbeszédekhez)."""
         return [m for m in self.chat_archive if m.thread_id == thread_id]
 
     def enqueue_from_spec(
         self, sender: RobotAgent, spec: Dict[str, Any], current_tick: int, rng: np.random.Generator
     ) -> Optional[AgentMessage]:
-        # ---- duplikáció- és sávszélesség-szűrés (None = az üzenet nem kerül sorba)
         intent = spec.get("intent", "DIRT_SPOT")
         p = spec["pos"]
         tk = spec.get("target_key") or f"{int(p[0] // 6)}:{int(p[1] // 6)}:{spec.get('sector_id', 0)}"
@@ -317,14 +305,10 @@ MAP_CATALOG: Dict[str, Dict[str, Any]] = {
 }
 
 
-MAX_WORLD_SCALE: int = 5   # 5 x 5 csempe = a sablon 25-szörös területe
+MAX_WORLD_SCALE: int = 5
 
 
 class SimulationEnvironment:
-    """
-    Optimalizált szimulációs környezet előre kiszámított taszító vektormezőkkel
-    és 3D-s Greedy-Mesh geometria-exportálással.
-    """
 
     def __init__(
         self,
@@ -337,8 +321,6 @@ class SimulationEnvironment:
         seed: int = 42,
         world_scale: int = 1,
     ):
-        # A `width`/`height` a pálya-SABLON mérete; a világ ennek `world_scale` x `world_scale`-szoros
-        # csempézése (lineáris skála; a terület world_scale^2-szeresére nő).
         self.world_scale: int = max(1, min(MAX_WORLD_SCALE, int(world_scale)))
         self.tile_w: int = width
         self.tile_h: int = height
@@ -364,7 +346,6 @@ class SimulationEnvironment:
         self.base_pos: np.ndarray = np.array([10.0, self.height / 2.0], dtype=np.float32)
         self.goal_pos: np.ndarray = np.array([self.width - 10.0, self.height / 2.0], dtype=np.float32)
 
-        # A rádió hatótávja a világgal együtt (mérsékelten) nő, hogy nagy pályán se legyenek teljesen elszigeteltek a robotok
         self.comm_bus: CommunicationBus = CommunicationBus(comm_range=min(80.0, 38.0 * (1.0 + 0.25 * (self.world_scale - 1))))
         self._template: Optional["SimulationEnvironment"] = None
         if self.world_scale > 1:
@@ -407,11 +388,6 @@ class SimulationEnvironment:
 
     @staticmethod
     def _repulsion_field(mask: np.ndarray, radius: int, power: float, min_dist: float) -> np.ndarray:
-        """
-        Taszító vektormező az `mask > 0` cellák körül (a cella-középpontok közti (diff / dist^power)
-        összeg, normalizálva). Egyenértékű a korábbi cellánkénti Python-ciklussal, de a (2r+1)^2
-        eltolás összegzésével vektorizált, ezért a 25-szörös terület is gyorsan számolható.
-        """
         w, h = mask.shape
         occ = (mask > 0).astype(np.float32)
         padded = np.pad(occ, radius)
@@ -422,7 +398,6 @@ class SimulationEnvironment:
                 if dx == 0 and dy == 0:
                     continue
                 dist = max(math.hypot(dx, dy), min_dist)
-                # a (x, y) cellához képest a (x+dx, y+dy) akadály: diff = pos - coords = (-dx, -dy)
                 shifted = padded[radius + dx: radius + dx + w, radius + dy: radius + dy + h]
                 k = 1.0 / (dist ** (power + 1.0)) if power else 1.0 / dist
                 fx -= dx * k * shifted
@@ -435,12 +410,10 @@ class SimulationEnvironment:
         return out
 
     def _precompute_vector_fields(self) -> None:
-        # fal-taszítás: 7x7 ablak, 1/d^3 erő, min. távolság 0.3; veszélyzóna: 9x9 ablak, 1/d^2 erő, min. 0.5
         self.wall_field = self._repulsion_field(self.obstacle_grid, 3, 2.0, 0.3)
         self.hazard_field = self._repulsion_field(self.hazard_grid, 4, 1.0, 0.5)
 
     def _precompute_vector_fields_reference(self) -> None:
-        """A korábbi, lassú, cellánkénti referencia-implementáció (csak tesztelésre)."""
         self.wall_field = np.zeros((self.width, self.height, 2), dtype=np.float32)
         self.hazard_field = np.zeros((self.width, self.height, 2), dtype=np.float32)
         for x in range(self.width):
@@ -477,10 +450,8 @@ class SimulationEnvironment:
             return
         self._build_template_map(map_key)
 
-    # ------------------------------------------------------------------ nagy pályák (csempézés)
     @staticmethod
     def _tile_row(template_y: float, tile_h: int, k: int) -> int:
-        """Melyik csempe-sorba kerül a bázis/cél: a sablonbeli függőleges helyzete szerint."""
         if template_y < tile_h * 0.35:
             return 0
         if template_y > tile_h * 0.65:
@@ -488,13 +459,6 @@ class SimulationEnvironment:
         return k // 2
 
     def _assemble_tiled_world(self) -> None:
-        """
-        A `world_scale` x `world_scale` csempéből álló nagy világ építése a sablonpályából:
-          * a csempék a szomszédos sorban/oszlopban tükrözve ismétlődnek (változatosabb elrendezés),
-          * a csempék közti falakon ajtónyílások vannak (3 / csempe-oldal), így a világ összefüggő,
-          * a bázis a bal oldali, a cél a jobb oldali csempében van, a töltők minden csempében,
-          * a bázis-/cél-padló csak a saját csempéjében marad.
-        """
         t = self._template
         assert t is not None
         k, tw, th = self.world_scale, self.tile_w, self.tile_h
@@ -531,7 +495,6 @@ class SimulationEnvironment:
                     cy = (th - c[1]) if flip_y else c[1]
                     self.chargers.append(np.array([x0 + cx, y0 + cy], dtype=np.float32))
 
-        # ajtónyílások a csempék közötti (dupla) falakon; az ajtó körüli 8x8-as zónát szabaddá tesszük
         for s in range(1, k):
             sx, sy = s * tw, s * th
             for t_idx in range(k):
@@ -543,7 +506,6 @@ class SimulationEnvironment:
                     self.obstacle_grid[xc - 4: xc + 4, sy - 4: sy + 4] = 0
                     self.hazard_grid[xc - 4: xc + 4, sy - 4: sy + 4] = 0
 
-        # a külső keret mindig fal
         self.obstacle_grid[0, :] = 1
         self.obstacle_grid[-1, :] = 1
         self.obstacle_grid[:, 0] = 1
@@ -767,7 +729,7 @@ class SimulationEnvironment:
 
             agent.snap_render_state()
 
-        coordination.assign_roles(agents, self.mode, tick=0)       # stabil szerepek a genomból + csapatösszetétel
+        coordination.assign_roles(agents, self.mode, tick=0)
         counts: Dict[str, int] = {}
         for a in agents:
             counts[a.role_id] = counts.get(a.role_id, 0) + 1
@@ -809,7 +771,7 @@ class SimulationEnvironment:
         self.charge_events.clear()
         self.last_step_ai_decisions = 0
 
-        for change in coordination.rebalance_roles(agents, self.mode, self.tick_count):   # ritka, indokolt szerepcsere
+        for change in coordination.rebalance_roles(agents, self.mode, self.tick_count):
             self.add_log(self.tick_count, "KOORDINÁTOR", "SZEREP", change)
 
         living_agents = [a for a in agents if a.alive]
@@ -895,7 +857,7 @@ class SimulationEnvironment:
             charger_dist = 999.0
             charger_vec = np.zeros(2, dtype=np.float32)
             if len(self.chargers) > 0:
-                c_dists = np.linalg.norm(charger_arr - agent.pos, axis=1)      # vektorizált (sok töltő nagy pályán)
+                c_dists = np.linalg.norm(charger_arr - agent.pos, axis=1)
                 min_c = int(np.argmin(c_dists))
                 charger_dist = float(c_dists[min_c])
                 charger_vec = (charger_arr[min_c] - agent.pos) / max(charger_dist, 1e-5)
@@ -978,7 +940,7 @@ class SimulationEnvironment:
 
             if len(charger_arr) > 0 and agent.energy < agent.MAX_ENERGY:
                 near = np.linalg.norm(charger_arr - agent.pos, axis=1) < 2.8
-                for _ in range(int(near.sum())):          # minden közeli töltő külön tölt (eredeti viselkedés)
+                for _ in range(int(near.sum())):
                     agent.energy = min(agent.MAX_ENERGY, agent.energy + 1.8)
                     if agent.id not in self.charge_events:
                         self.charge_events.append(agent.id)
@@ -988,7 +950,6 @@ class SimulationEnvironment:
         if self.mode in ("CLASSIC", "TDM"):
             self._resolve_combat(living_agents)
 
-        # kiesett robotok: minden élő társ törli a rájuk mutató hivatkozásokat (nincs érvénytelen címzett / foglalás)
         for a in agents:
             if not a.alive and a.id not in self._dead_notified:
                 self._dead_notified.add(a.id)
@@ -1077,7 +1038,7 @@ class SimulationEnvironment:
                 attacker.damage_dealt += drain_amount
 
                 self.combat_events.append((attacker.pos.copy(), victim.pos.copy()))
-                victim.last_attacker_id = attacker.id            # a megtámadott tudja, ki támadta (veszélyjelzéshez)
+                victim.last_attacker_id = attacker.id
                 victim.last_attacked_tick = self.tick_count
                 victim.last_attacker_pos = attacker.pos.copy()
 
